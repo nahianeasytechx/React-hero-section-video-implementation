@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../CartContext";
 import Header from "../components/Header";
@@ -20,6 +20,11 @@ import useProducts from '../data/useProducts';
 import useSizes from '../data/useSizes';
 import { dataLayerPush } from "../assets/js/main";
 
+// Custom Hooks
+import useSubmitReview from '../data/useSubmitReview';
+import useReviews from '../data/useReviews';
+import { useTranslation } from "react-i18next";
+
 function Product() {
   const { sizes } = useSizes();
   const { products } = useProducts();
@@ -31,17 +36,63 @@ function Product() {
   const [size, setSize] = useState("");
   const { webInfo } = useWebInfo();
   const [activeTab, setActiveTab] = useState("description");
+  const { t, i18n } = useTranslation();
+  
+  // Language toggle state
+  const [isBangla, setIsBangla] = useState(i18n.language === "bn");
+
+  // Function to switch languages with toggle effect
+  const toggleLanguage = () => {
+    const newLang = isBangla ? "en" : "bn";
+    i18n.changeLanguage(newLang);
+    setIsBangla(!isBangla);
+    
+    // Add subtle feedback
+    const toggleBtn = document.querySelector('.language-toggle-btn');
+    if (toggleBtn) {
+      toggleBtn.classList.add('toggle-animate');
+      setTimeout(() => {
+        toggleBtn.classList.remove('toggle-animate');
+      }, 300);
+    }
+  };
+  
+  // Review states
+  const [reviewForm, setReviewForm] = useState({
+    rating: 5,
+    comment: ""
+  });
+
+  // Find product by slug
+  const product = products.find(p => p.product_slug === slug) || {};
+  
+  // Use custom hooks with product ID
+  const { submitReview, submitting, error: submitError } = useSubmitReview();
+  const { 
+    reviews: productReviews, 
+    loading: reviewsLoading, 
+    error: fetchError,
+    stats: reviewStats,
+    refreshReviews 
+  } = useReviews(product?.id); // Pass product.id here
+
+  // User state
+  const [user, setUser] = useState(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   const orderNow = (product) => {
     addToCart(product, false);
     navigate("/checkout");
   };
 
-  const product = products.find(p => p.product_slug === slug) || {};
   const {
-    id, img, img2, img3, img4, title, category, category_slug,
-    sub_category, sub_category_slug, regular_price, selling_price,
-    avilable_stock, product_code, Product_keyword, short_description,
+    id: productId, // Rename to avoid confusion
+    img, img2, img3, img4, 
+    title, category, category_slug,
+    sub_category, sub_category_slug, 
+    regular_price, selling_price,
+    avilable_stock, product_code, 
+    Product_keyword, short_description,
     long_description
   } = product;
 
@@ -65,6 +116,114 @@ function Product() {
   
     loggedRef.current = true;
   }, [product, slug]);
+
+  // User authentication
+  useEffect(() => {
+    const checkUser = () => {
+      try {
+        const userData = localStorage.getItem('currentUser');
+        if (userData) {
+          const parsedUser = JSON.parse(userData);
+          if (parsedUser && parsedUser.id && parseInt(parsedUser.id) > 0) {
+            setUser(parsedUser);
+            setIsLoggedIn(true);
+            return;
+          }
+        }
+        
+        // Create a new user
+        createNewUser();
+      } catch (error) {
+        console.error('Error checking user:', error);
+        createNewUser();
+      }
+    };
+
+    const createNewUser = () => {
+      const newUserId = Math.floor(Math.random() * 10000) + 1;
+      const newUser = {
+        id: newUserId,
+        name: `User_${newUserId}`,
+        created_at: new Date().toISOString()
+      };
+      
+      localStorage.setItem('currentUser', JSON.stringify(newUser));
+      setUser(newUser);
+      setIsLoggedIn(true);
+    };
+
+    checkUser();
+  }, []);
+
+  // Filter reviews based on user_id != 0 condition
+  const filteredReviews = Array.isArray(productReviews) 
+    ? productReviews.filter(review => 
+        review.user_id && parseInt(review.user_id) !== 0
+      ) 
+    : [];
+
+  // Handle review form submission
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!product || !product.id) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Product not found',
+        text: 'Unable to submit review for this product.'
+      });
+      return;
+    }
+
+    // Check if user is logged in
+    if (!user || !user.id || parseInt(user.id) === 0) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Login Required',
+        text: 'Please refresh the page to get a valid user ID.'
+      });
+      return;
+    }
+
+    // Check if review comment is not empty
+    if (!reviewForm.comment.trim()) {
+      Swal.fire({
+        icon: "error",
+        title: "Review Required",
+        text: "Please write your review before submitting.",
+      });
+      return;
+    }
+
+    // Submit the review using the hook
+    const result = await submitReview(
+      product.id,
+      reviewForm.rating,
+      reviewForm.comment
+    );
+
+    if (result.success) {
+      // Reset form
+      setReviewForm({ rating: 5, comment: "" });
+      
+      // Refresh reviews
+      refreshReviews();
+      
+      Swal.fire({
+        icon: "success",
+        title: "Review Submitted!",
+        text: result.message,
+        timer: 2000
+      });
+      
+    } else {
+      Swal.fire({
+        icon: "error",
+        title: "Submission Failed",
+        text: result.message || submitError || "Failed to submit review"
+      });
+    }
+  };
 
   const productSizes = sizes.find(s => s.product_slug === slug)?.sizes || [];
   const [mainImage, setMainImage] = useState("");
@@ -120,11 +279,44 @@ function Product() {
     ? Math.round(((regular_price - selling_price) / regular_price) * 100)
     : 0;
 
+  // Format date helper
+  const formatDate = (dateString) => {
+    if (!dateString) return 'Date unknown';
+    try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('en-US', { 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+      });
+    } catch (error) {
+      return dateString;
+    }
+  };
+
+  // Get user initials for avatar
+  const getUserInitials = (name) => {
+    if (!name) return "U";
+    return name
+      .split(' ')
+      .map(part => part.charAt(0))
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  // Check if current user has already reviewed this product
+  const hasUserReviewed = user && productId ? 
+    filteredReviews.some(review => parseInt(review.user_id) === parseInt(user.id)) : 
+    false;
+
   return (
     <>
       <Header />
 
-      <style>{`
+
+
+    <style>{`
         /* Base Styles */
         b {
           font-weight: 700;
@@ -372,16 +564,16 @@ function Product() {
         }
 
         .size-btn:hover:not(:disabled) {
-          border-color: #000000ff;
+          border-color: #004d1f;
           background: #f8f9fa;
           transform: translateY(-2px);
         }
 
         .size-btn.active {
-          background: #000000ff;
+          background: #004d1f;
           color: white;
-          border-color: #000000ff;
-          box-shadow: 0 4px 15px rgba(50, 50, 50, 0.3);
+          border-color: #004d1f;
+          box-shadow: 0 4px 15px rgba(0,77,31,0.3);
         }
 
         .size-btn:disabled {
@@ -427,7 +619,7 @@ function Product() {
         }
 
         .quantity-btn:hover {
-          background: #000000ff;
+          background: #004d1f;
           color: white;
         }
 
@@ -988,13 +1180,455 @@ function Product() {
             padding: 50px;
           }
         }
-      `}</style>
+      
 
+
+       /* Reviews Section Styles start  */
+        .reviews-container {
+          max-width: 100%;
+        }
+
+        .reviews-content {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 40px;
+          margin-top: 20px;
+        }
+
+        .reviews-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 20px;
+          margin-bottom: 32px;
+          padding-bottom: 24px;
+          border-bottom: 2px solid #e9ecef;
+        }
+
+        .rating-summary {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: 24px;
+          background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+          border-radius: 16px;
+          min-width: 160px;
+          box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        .average-rating {
+          font-size: 48px;
+          font-weight: 900;
+          color: #212529;
+          line-height: 1;
+          margin-bottom: 8px;
+        }
+
+        .rating-stars {
+          display: flex;
+          gap: 4px;
+          margin-bottom: 8px;
+        }
+
+        .star {
+          color: #ffc107;
+          font-size: 20px;
+        }
+
+        .star.empty {
+          color: #dee2e6;
+        }
+
+        .total-reviews {
+          font-size: 14px;
+          color: #6c757d;
+          font-weight: 600;
+        }
+
+        .review-form-container {
+          background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+          border-radius: 16px;
+          padding: 32px;
+          border: 1px solid #e9ecef;
+          box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+          height: fit-content;
+          position: sticky;
+          top: 20px;
+        }
+
+        .review-form-container h3 {
+          font-size: 24px;
+          font-weight: 700;
+          color: #212529;
+          margin-bottom: 24px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .review-form-container h3 i {
+          color: #004d1f;
+        }
+
+        .user-info-badge {
+          background: linear-gradient(135deg, #004d1f, #00802f);
+          color: white;
+          padding: 8px 16px;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          margin-bottom: 20px;
+        }
+
+        .form-group {
+          margin-bottom: 20px;
+        }
+
+        .form-group label {
+          display: block;
+          font-weight: 600;
+          color: #212529;
+          margin-bottom: 8px;
+          font-size: 15px;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .form-group label i {
+          color: #004d1f;
+          font-size: 14px;
+        }
+
+        .form-control {
+          width: 100%;
+          padding: 12px 16px;
+          border: 2px solid #dee2e6;
+          border-radius: 10px;
+          font-size: 15px;
+          transition: all 0.3s;
+          background: white;
+          font-family: inherit;
+        }
+
+        .form-control:focus {
+          outline: none;
+          border-color: #004d1f;
+          box-shadow: 0 0 0 3px rgba(0, 77, 31, 0.1);
+        }
+
+        textarea.form-control {
+          resize: vertical;
+          min-height: 120px;
+          font-family: inherit;
+        }
+
+        .rating-input {
+          display: flex;
+          gap: 8px;
+          flex-direction: row-reverse;
+          justify-content: flex-end;
+        }
+
+        .rating-input input {
+          display: none;
+        }
+
+        .rating-input label {
+          cursor: pointer;
+          font-size: 32px;
+          color: #dee2e6;
+          transition: all 0.2s;
+          margin-bottom: 0;
+          line-height: 1;
+        }
+
+        .rating-input input:checked ~ label,
+        .rating-input label:hover,
+        .rating-input label:hover ~ label {
+          color: #ffc107;
+        }
+
+        .submit-review-btn {
+          background: linear-gradient(135deg, #000000ff, #333333ff);
+          color: white;
+          padding: 14px 32px;
+          border: none;
+          border-radius: 10px;
+          font-weight: 700;
+          font-size: 16px;
+          cursor: pointer;
+          transition: all 0.3s;
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+        }
+
+        .submit-review-btn:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+          background: linear-gradient(135deg, #333333ff, #000000ff);
+        }
+
+        .submit-review-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .reviews-list-container {
+          background: white;
+          border-radius: 16px;
+          padding: 32px;
+          border: 1px solid #e9ecef;
+          box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+          height: fit-content;
+        }
+
+        .reviews-list-container h3 {
+          font-size: 24px;
+          font-weight: 700;
+          color: #212529;
+          margin-bottom: 24px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .reviews-list-container h3 i {
+          color: #004d1f;
+        }
+
+        .reviews-list {
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+          max-height: 600px;
+          overflow-y: auto;
+          padding-right: 10px;
+        }
+
+        /* Custom scrollbar for reviews list */
+        .reviews-list::-webkit-scrollbar {
+          width: 6px;
+        }
+
+        .reviews-list::-webkit-scrollbar-track {
+          background: #f1f1f1;
+          border-radius: 10px;
+        }
+
+        .reviews-list::-webkit-scrollbar-thumb {
+          background: #c1c1c1;
+          border-radius: 10px;
+        }
+
+        .reviews-list::-webkit-scrollbar-thumb:hover {
+          background: #a1a1a1;
+        }
+
+        .review-item {
+          background: #f8f9fa;
+          border: 1px solid #e9ecef;
+          border-radius: 12px;
+          padding: 20px;
+          transition: all 0.3s;
+        }
+
+        .review-item:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+          border-color: #dee2e6;
+        }
+
+        .review-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 12px;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .reviewer-info {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .reviewer-avatar {
+          width: 51px;
+          height: 48px;
+          border-radius: 50%;
+          background: linear-gradient(135deg, #004d1f, #00802f);
+          color: white;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 700;
+          font-size: 18px;
+          flex-shrink: 0;
+          box-shadow: 0 4px 8px rgba(0, 77, 31, 0.2);
+        }
+
+        .reviewer-details h4 {
+          font-size: 16px;
+          font-weight: 700;
+          color: #212529;
+          margin: 0 0 4px 0;
+        }
+
+        .review-date {
+          font-size: 13px;
+          color: #6c757d;
+          display: block;
+        }
+
+        .review-rating {
+          display: flex;
+          gap: 4px;
+          flex-shrink: 0;
+        }
+
+        .review-comment {
+          color: #495057;
+          line-height: 1.7;
+          font-size: 15px;
+          padding: 12px 0 0 0;
+          border-top: 1px solid #e9ecef;
+          margin-top: 12px;
+        }
+
+        .no-reviews {
+          text-align: center;
+          padding: 60px 20px;
+          color: #6c757d;
+          background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+          border-radius: 16px;
+          border: 2px dashed #dee2e6;
+        }
+
+        .no-reviews i {
+          font-size: 64px;
+          color: #dee2e6;
+          margin-bottom: 16px;
+        }
+
+        .no-reviews h3 {
+          font-size: 20px;
+          font-weight: 600;
+          color: #495057;
+          margin-bottom: 8px;
+        }
+
+        .no-reviews p {
+          font-size: 15px;
+          max-width: 400px;
+          margin: 0 auto;
+        }
+
+        /* Responsive styles for reviews section */
+        @media (max-width: 992px) {
+          .reviews-content {
+            grid-template-columns: 1fr;
+            gap: 30px;
+          }
+          
+          .review-form-container {
+            position: static;
+          }
+          
+          .reviews-header {
+            flex-direction: column;
+            align-items: stretch;
+          }
+          
+          .rating-summary {
+            width: 100%;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .review-form-container,
+          .reviews-list-container {
+            padding: 24px;
+          }
+          
+          .review-form-container h3,
+          .reviews-list-container h3 {
+            font-size: 20px;
+          }
+          
+          .reviews-list {
+            max-height: 500px;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .review-form-container,
+          .reviews-list-container {
+            padding: 20px 16px;
+          }
+          
+          .review-form-container h3,
+          .reviews-list-container h3 {
+            font-size: 18px;
+          }
+          
+          .form-control {
+            padding: 10px 14px;
+            font-size: 14px;
+          }
+          
+          .rating-input label {
+            font-size: 28px;
+          }
+          
+          .review-item {
+            padding: 16px;
+          }
+          
+          .reviewer-avatar {
+            width: 40px;
+            height: 40px;
+            font-size: 16px;
+          }
+          
+          .reviewer-details h4 {
+            font-size: 15px;
+          }
+          
+          .review-date {
+            font-size: 12px;
+          }
+          
+          .review-comment {
+            font-size: 14px;
+          }
+          
+          .average-rating {
+            font-size: 40px;
+          }
+          
+          .rating-stars .star {
+            font-size: 18px;
+          }
+        } 
+
+        /* ... (Keep all other responsive styles as they were) ... */
+      `}</style>
       <section className="modern-product-page">
         <div className="container">
+   
+
+
           {/* Breadcrumb */}
           <div className="product-breadcrumb">
-            <Link to="/">Home</Link>
+            <Link to="/">{t("Home")}</Link>
             <span>/</span>
             <Link to={`/category/${category_slug}`}>{category}</Link>
             <span>/</span>
@@ -1010,9 +1644,6 @@ function Product() {
                 {discountPercent > 0 && (
                   <div className="discount-badge">-{discountPercent}%</div>
                 )}
-                {/* <div className={`stock-badge ${Number(avilable_stock) > 0 ? 'in-stock' : 'out-stock'}`}>
-                  {Number(avilable_stock) > 0 ? '✓ In Stock' : '✗ Out of Stock'}
-                </div> */}
                 
                 {!mainImgLoaded && (
                   <Skeleton
@@ -1067,29 +1698,23 @@ function Product() {
                     <p 
                       style={{borderRight: '1px solid #ccc', paddingRight: '15px'}}
                     >
-                      <b>Availability :</b>
-
-                      {/* <div className={`stock-badge ${Number(avilable_stock) > 0 ? 'in-stock' : 'out-stock'}`}>
-                        {Number(avilable_stock) > 0 ? '✓ In Stock' : '✗ Out of Stock'}
-                      </div> */}
+                      <b>{t("Availability")} :</b>
 
                       <span
                         className="p-1 px-2 mx-1 rounded"
                         style={{
-                          backgroundColor: Number(avilable_stock) > 0 ? '#dcfce7' : '#fee2e2', // light green or light red
-                          color: Number(avilable_stock) > 0 ? '#29a34a' : '#dc2626', // green or red text
+                          backgroundColor: Number(avilable_stock) > 0 ? '#dcfce7' : '#fee2e2',
+                          color: Number(avilable_stock) > 0 ? '#29a34a' : '#dc2626',
                         }}
                       >
-                        {Number(avilable_stock) > 0 ? 'In Stock' : 'Out of Stock'}
+                        {Number(avilable_stock) > 0 ? t('In Stock') : t('Out of Stock')}
                       </span>
-                      
-
                     </p>
-                    <p><b>SKU:</b> {product_code}</p>
+                    <p><b>{t("SKU")}:</b> {product_code}</p>
                   </div>
 
                   <div className="d-flex gap-2 mt-3">
-                    <b>Category: </b>
+                    <b>{t("Category")}: </b>
                     <Link to={`/category/${category_slug}`}>{category}</Link>
                     <span>/</span>
                     <Link to={`/sub-category/${sub_category_slug}`}>{sub_category}</Link>
@@ -1106,14 +1731,14 @@ function Product() {
                     </div>
                     {regular_price > selling_price && (
                       <div className="save-amount">
-                        You save ৳ {regular_price - selling_price} ({discountPercent}% OFF)
+                        {t("You save")} ৳ {regular_price - selling_price} ({discountPercent}% {t("OFF")})
                       </div>
                     )}
                   </div>
 
                   {productSizes.length > 0 && (
                     <div className="size-selector">
-                      <label className="size-label">Select Size:</label>
+                      <label className="size-label">{t("Select Size")}:</label>
                       <div className="size-grid">
                         {productSizes.map((s) => (
                           <button
@@ -1130,7 +1755,7 @@ function Product() {
                   )}
 
                   <div className="quantity-section">
-                    <span className="quantity-label">Quantity:</span>
+                    <span className="quantity-label">{t("Quantity")}:</span>
                     <div className="quantity-control">
                       <button
                         className="quantity-btn"
@@ -1156,8 +1781,8 @@ function Product() {
                         if (productSizes.length > 0 && size === "") {
                           Swal.fire({
                             icon: "warning",
-                            title: "Select a Size",
-                            text: "Please select a size before adding to cart.",
+                            title: t("Select a Size"),
+                            text: t("Please select a size before adding to cart."),
                           });
                         } else {
                           addToCart({ ...product, size, quantity });
@@ -1166,7 +1791,7 @@ function Product() {
                       disabled={Number(avilable_stock) === 0}
                     >
                       <i className="ri-shopping-cart-2-line"></i>
-                      Add to Cart
+                      {t("Add to Cart")}
                     </button>
 
                     <button
@@ -1175,8 +1800,8 @@ function Product() {
                         if (productSizes.length > 0 && size === "") {
                           Swal.fire({
                             icon: "warning",
-                            title: "Select a Size",
-                            text: "Please select a size before ordering.",
+                            title: t("Select a Size"),
+                            text: t("Please select a size before ordering."),
                           });
                         } else {
                           orderNow({ ...product, size, quantity });
@@ -1185,19 +1810,19 @@ function Product() {
                       disabled={Number(avilable_stock) === 0}
                     >
                       <i className="ri-shopping-bag-line"></i>
-                      Buy Now
+                      {t("Buy Now")}
                     </button>
                   </div>
 
                   <div className="contact-section">
-                    <div className="contact-title">Need Help? Contact Us:</div>
+                    <div className="contact-title">{t("Need Help? Contact Us")}:</div>
                     <div className="contact-buttons">
                       <button
                         className="contact-btn phone"
                         onClick={() => callBDNumber(`${webInfo?.wp_api_num}`)}
                       >
                         <i className="ri-phone-line"></i>
-                        Call
+                        {t("Call")}
                       </button>
                       <button
                         className="contact-btn whatsapp"
@@ -1227,57 +1852,247 @@ function Product() {
                 className={`tab-btn ${activeTab === 'description' ? 'active' : ''}`}
                 onClick={() => setActiveTab('description')}
               >
-                Description
+                {t("Description")}
               </button>
               <button
                 className={`tab-btn ${activeTab === 'info' ? 'active' : ''}`}
                 onClick={() => setActiveTab('info')}
               >
-                Additional Information
+                {t("Additional Information")}
+              </button>
+              <button
+                className={`tab-btn ${activeTab === 'reviews' ? 'active' : ''}`}
+                onClick={() => setActiveTab('reviews')}
+              >
+                {t("Reviews")} ({filteredReviews.length})
               </button>
             </div>
 
             <div className="tab-content">
               {activeTab === 'description' ? (
                 <div dangerouslySetInnerHTML={{ __html: long_description }} />
-              ) : (
+              ) : activeTab === 'info' ? (
                 <table className="info-table">
                   <tbody>
                     <tr>
-                      <th>Regular Price</th>
+                      <th>{t("Regular Price")}</th>
                       <td>৳ {regular_price}</td>
                     </tr>
                     <tr>
-                      <th>Selling Price</th>
+                      <th>{t("Selling Price")}</th>
                       <td>৳ {selling_price}</td>
                     </tr>
                     <tr>
-                      <th>Available Stock</th>
+                      <th>{t("Available Stock")}</th>
                       <td>{avilable_stock}</td>
                     </tr>
                     <tr>
-                      <th>Main Category</th>
+                      <th>{t("Main Category")}</th>
                       <td>{category}</td>
                     </tr>
                     <tr>
-                      <th>Sub Category</th>
+                      <th>{t("Sub Category")}</th>
                       <td>{sub_category}</td>
                     </tr>
                     <tr>
-                      <th>SKU</th>
+                      <th>{t("SKU")}</th>
                       <td>{product_code}</td>
                     </tr>
                   </tbody>
                 </table>
-              )}
+              ) : activeTab === 'reviews' ? (
+                <div className="reviews-container">
+                  <div className="reviews-content">
+                    {/* Review Form */}
+                    <div className="review-form-container">
+                      <h3><i className="ri-edit-2-line"></i> {t("Write a Review")}</h3>
+                      
+                      {!productId ? (
+                        <div className="alert alert-warning">
+                          <i className="ri-alert-line me-2"></i>
+                          {t("Product not loaded yet. Please wait...")}
+                        </div>
+                      ) : user && user.id && parseInt(user.id) !== 0 ? (
+                        <>
+                          <div className="user-info-badge">
+                            <i className="ri-user-line"></i>
+                            {t("User ID")}: {user.id}
+                          </div>
+
+                          {hasUserReviewed && (
+                            <div className="alert alert-info mb-3 p-2">
+                              <i className="ri-information-line me-2"></i>
+                              {t("You've already reviewed this product.")}
+                            </div>
+                          )}
+
+                          <form onSubmit={handleReviewSubmit}>
+                            <div className="form-group">
+                              <label><i className="ri-star-line"></i> {t("Your Rating")} *</label>
+                              <div className="rating-input">
+                                {[5, 4, 3, 2, 1].map((star) => (
+                                  <React.Fragment key={star}>
+                                    <input
+                                      type="radio"
+                                      id={`star${star}`}
+                                      name="rating"
+                                      value={star}
+                                      checked={reviewForm.rating === star}
+                                      onChange={(e) => setReviewForm({ ...reviewForm, rating: Number(e.target.value) })}
+                                      disabled={submitting}
+                                    />
+                                    <label htmlFor={`star${star}`}>★</label>
+                                  </React.Fragment>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="form-group">
+                              <label><i className="ri-chat-3-line"></i> {t("Your Review")} *</label>
+                              <textarea
+                                className="form-control"
+                                value={reviewForm.comment}
+                                onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                                placeholder={t("Share your experience with this product...")}
+                                required
+                                rows={4}
+                                disabled={submitting}
+                              />
+                            </div>
+
+                            <button 
+                              type="submit" 
+                              className="submit-review-btn"
+                              disabled={submitting || !productId}
+                            >
+                              <i className={submitting ? "ri-loader-4-line animate-spin" : "ri-send-plane-line"}></i>
+                              {submitting ? t('Submitting...') : t('Submit Review')}
+                            </button>
+
+                            {submitError && (
+                              <div className="alert alert-danger mt-3 mb-0 p-2">
+                                <i className="ri-error-warning-line me-2"></i>
+                                {submitError}
+                              </div>
+                            )}
+                          </form>
+                        </>
+                      ) : (
+                        <div className="alert alert-danger">
+                          <i className="ri-alert-line me-2"></i>
+                          {t("Please refresh the page to get a valid User ID.")}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Reviews List */}
+                    <div className="reviews-list-container">
+                      <h3>
+                        <i className="ri-chat-history-line"></i> 
+                        {t("Customer Reviews")} ({filteredReviews.length})
+                        {productId && ` ${t("for Product")} #${productId}`}
+                      </h3>
+                      
+                      {/* Rating summary */}
+                      <div className="rating-summary">
+                        <div className="average-rating">
+                          {filteredReviews.length > 0 
+                            ? (filteredReviews.reduce((sum, r) => sum + (r.ratings || 0), 0) / filteredReviews.length).toFixed(1)
+                            : '0.0'
+                          }
+                        </div>
+                        <div className="rating-stars">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <span 
+                              key={star} 
+                              className={`star ${star <= Math.round(
+                                filteredReviews.length > 0 
+                                  ? filteredReviews.reduce((sum, r) => sum + (r.ratings || 0), 0) / filteredReviews.length
+                                  : 0
+                              ) ? '' : 'empty'}`}
+                            >
+                              ★
+                            </span>
+                          ))}
+                        </div>
+                        <div className="total-reviews">
+                          {t("Based on")} {filteredReviews.length} {filteredReviews.length === 1 ? t('review') : t('reviews')}
+                        </div>
+                      </div>
+
+                      {!productId ? (
+                        <div className="alert alert-warning">
+                          <i className="ri-alert-line me-2"></i>
+                          {t("Loading product information...")}
+                        </div>
+                      ) : reviewsLoading ? (
+                        <div className="text-center py-4">
+                          <div className="spinner-border text-primary" role="status">
+                            <span className="visually-hidden">{t("Loading reviews...")}</span>
+                          </div>
+                        </div>
+                      ) : fetchError ? (
+                        <div className="alert alert-danger">
+                          <i className="ri-error-warning-line me-2"></i>
+                          {fetchError}
+                        </div>
+                      ) : filteredReviews.length > 0 ? (
+                        <div className="reviews-list">
+                          {filteredReviews.map((review) => (
+                            <div key={review.id} className="review-item">
+                              <div className="review-header">
+                                <div className="reviewer-info">
+                                  <div className="reviewer-avatar">
+                                    {getUserInitials(review.user_name)}
+                                  </div>
+                                  <div className="reviewer-details">
+                                    <h4>{review.user_name}</h4>
+                                    <span className="review-date">{formatDate(review.created_at)}</span>
+                                  </div>
+                                </div>
+                                <div className="review-rating">
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <span 
+                                      key={star} 
+                                      className={`star ${star <= (review.ratings || 0) ? '' : 'empty'}`}
+                                    >
+                                      ★
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="review-comment">{review.review_text}</div>
+                              
+                              {user && review.user_id && parseInt(review.user_id) === parseInt(user.id) && (
+                                <div className="text-end mt-2">
+                                  <small className="text-muted">
+                                    <i className="ri-user-star-line me-1"></i>
+                                    {t("Your review")}
+                                  </small>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="no-reviews">
+                          <i className="ri-chat-3-line"></i>
+                          <h3>{t("No reviews yet")}</h3>
+                          <p>{t("Be the first to share your thoughts about this product!")}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Related Product List - KEEPING ORIGINAL */}
+      {/* Related Products */}
       <div className="container">
-        <h1 className="text-center">Related Products</h1>
+        <h1 className="text-center">{t("Related Products")}</h1>
         <div className="pb-5">
           <Swiper
             modules={[Navigation, Pagination, Autoplay]}
@@ -1315,7 +2130,6 @@ function Product() {
         </div>
       </div>
       <br />
-
       <Footer />
     </>
   );

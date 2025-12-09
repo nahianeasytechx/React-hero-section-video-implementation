@@ -156,7 +156,7 @@ function ProductCard({ product }) {
               onClick={handleAddToCart}
               disabled={Number(product.avilable_stock) === 0}
             >
-              <span className="cart-buy-text">Add to Cart </span>
+              <span className="cart-buy-text">{t("Add to Cart ")}</span>
             </button>
             
             <button
