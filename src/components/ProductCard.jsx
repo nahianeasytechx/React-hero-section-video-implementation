@@ -7,6 +7,7 @@ import useColors from '../data/useColors';
 import SizeModal from "./SizeModal";
 import Swal from "sweetalert2";
 import Skeleton from '@mui/material/Skeleton';
+import { Heart, X, ShoppingCart, Eye } from 'lucide-react';
 
 function ProductCard({ product }) {
   const navigate = useNavigate();
@@ -18,6 +19,7 @@ function ProductCard({ product }) {
 
   // Image loading state
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   // State for modal
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -32,7 +34,8 @@ function ProductCard({ product }) {
   const productColors =
     colors.find((c) => c.product_slug === product.product_slug)?.colors || [];
 
-  const handleAddToCart = () => {
+  const handleAddToCart = (e) => {
+    e.stopPropagation();
     if (Number(product.avilable_stock) === 0) {
       Swal.fire({
         icon: "error",
@@ -57,18 +60,27 @@ function ProductCard({ product }) {
     }
   };
 
+  const handleAddToWishlist = (e) => {
+    e.stopPropagation();
+    addToWishlist(product);
+  };
+
+  const handleQuickView = (e) => {
+    e.stopPropagation();
+    handleGoToProduct(product.link);
+  };
+
   // Handle when user completes selection in modal
   const handleSelectionComplete = (sizeLabel, colorObj) => {
-    // colorObj is either null or an object like { id, name, hex }
     const colorName = colorObj ? String(colorObj.name).trim() : null;
     const colorHex = colorObj ? (colorObj.hex || colorObj.value || null) : null;
 
     const cartItem = {
       ...selectedProduct,
       size: sizeLabel || null,
-      color: colorName,      // legacy/simple field
-      colorName: colorName,  // explicit field for clarity
-      colorHex: colorHex,    // store hex for UI later
+      color: colorName,
+      colorName: colorName,
+      colorHex: colorHex,
       quantity: 1
     };
 
@@ -79,144 +91,252 @@ function ProductCard({ product }) {
     setSelectedProduct(null);
   };
 
-  const handleOrderNow = () => {
-    navigate(product.link);
-  };
-
   return (
     <>
-      <div className="card">
-        <div style={{ position: "relative", width: "100%"}}>
+      <div className="product-card">
+        <div 
+          className="product-image-container"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+        >
           {!imgLoaded && (
             <Skeleton
               variant="rectangular"
               width="100%"
-              height={220}
-              sx={{ position: "absolute", top: 0, left: 0, borderRadius: 2, bgcolor: "grey.300" }}
+              height={400}
+              sx={{ position: "absolute", top: 0, left: 0, bgcolor: "grey.300" }}
               animation="wave"
             />
           )}
           <img
             onClick={() => handleGoToProduct(product.link)}
             src={product.img}
-            className="card-img-top"
+            className="product-image"
             alt={product.title}
             style={imgLoaded ? {} : { visibility: "hidden" }}
             onLoad={() => setImgLoaded(true)}
           />
-        </div>
-
-        <div className="card-body">
-          <div className="d-flex justify-content-between align-items-center">
-            <h6
-              style={{
-                fontWeight: "600",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                cursor: "pointer",
-              }}
-              onClick={() => handleGoToProduct(product.link)}
+          
+          {/* Hover Icons */}
+          <div className={`action-icons ${isHovered ? 'visible' : ''}`}>
+            <button 
+              className="icon-btn"
+              onClick={handleAddToWishlist}
+              title="Add to Wishlist"
             >
-              {product.title}
-            </h6>
-
-            <i
-              style={{ border: '0', background: 'transparent', color: '#ff4d6d', fontSize: '18px' }}
-              className="ri-heart-line"
-              onClick={() => addToWishlist(product)}
-            ></i>
-          </div>
-
-          <p
-            onClick={() => handleGoToProduct(product.link)}
-            style={{ cursor: "pointer" }}
-          >
-            {product.category}
-          </p>
-
-          <div className="price-inf d-flex justify-content-between price-row">
-            <h6
-             style={{ fontWeight: 800, fontSize: "1.05rem" }}
-             onClick={() => handleGoToProduct(product.link)}>
-              ৳ {product.selling_price}
-            </h6>
-            <h6
-              style={{ textDecoration: "line-through", color: "#9ca3af", fontSize: ".9rem" }}
-              className="price-old"
-              onClick={() => handleGoToProduct(product.link)}
-            >
-              ৳ {product.regular_price}
-            </h6>
-          </div>
-
-          <div className="d-flex gap-1 pt-1">
-            <button
-              className="btn btn-dark add-to-cart-btn py-2 mb-0"
+              <Heart size={20} />
+            </button>
+            <button 
+              className="icon-btn"
               onClick={handleAddToCart}
               disabled={Number(product.avilable_stock) === 0}
+              title="Add to Cart"
             >
-              <span className="cart-buy-text">{t("Add to Cart ")}</span>
+              <ShoppingCart size={20} />
             </button>
-            
-            <button
-              className="btn btn-dark add-to-cart-btn py-2 mb-0"
-              onClick={handleOrderNow}
-              style={{backgroundColor: "#ce4420"}}
-              disabled={Number(product.avilable_stock) === 0}
+            <button 
+              className="icon-btn"
+              onClick={handleQuickView}
+              title="Quick View"
             >
-              <span className="cart-buy-text">Buy Now </span>
+              <Eye size={20} />
             </button>
+          </div>
+        </div>
+
+        <div className="product-info">
+          <h6
+            className="product-title"
+            onClick={() => handleGoToProduct(product.link)}
+          >
+            {product.title}
+          </h6>
+          
+          <p className="product-subtitle">1 Color, Regular Fit</p>
+
+          <div className="price-container">
+            <span className="selling-price">Tk {product.selling_price}</span>
+            {product.regular_price && product.regular_price !== product.selling_price && (
+              <span className="regular-price">Tk {product.regular_price}</span>
+            )}
           </div>
         </div>
       </div>
 
       <style>{`
-          @media (min-width: 601px) and (max-width: 790px) {
-            .container {
-              padding-left: 10px !important;
-              padding-right: 10px !important;
-            }
-          }
+        .product-card {
+          position: relative;
+          cursor: pointer;
+          background: white;
+          overflow: hidden;
+        }
 
-          @media only screen and (max-width: 500px) {
-            .card-body .btn span {
-                font-weight: 400 !important;
-            }
-          }
+        .product-image-container {
+          position: relative;
+          width: 100%;
+          overflow: hidden;
+          background: #f5f5f5;
+        }
 
-          @media only screen and (max-width: 780px) {
-            .card-body {
-              padding: 10px !important;
-            }
-          }
-          .cart-buy-text {
-              font-size: 13px;
-          }
+        .product-image {
+          width: 100%;
+          height: auto;
+          display: block;
+          object-fit: cover;
+          transition: transform 0.3s ease;
+        }
 
-          @media (min-width: 1001px) and (max-width: 1024px) {
-            .cart-buy-text {
-              font-size: 12px;
-            }
-          }
+        .product-image-container:hover .product-image {
+          transform: scale(1.05);
+        }
+
+        .action-icons {
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          opacity: 0;
+          transform: translateX(20px);
+          transition: all 0.3s ease;
+        }
+
+        .action-icons.visible {
+          opacity: 1;
+          transform: translateX(0);
+        }
+.category, .new-arrival h1{
+font-size:28px;
+}
+        .icon-btn {
+          width: 40px;
+          height: 40px;
+          background: rgba(255, 255, 255, 0.95);
+          border: none;
+          border-radius: 4px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .icon-btn:hover {
+          background: white;
+          transform: scale(1.1);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .icon-btn:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        .icon-btn:disabled:hover {
+          transform: none;
+        }
+
+        .icon-btn svg {
+          color: #333;
+          stroke-width: 1.5;
+        }
+.grid-container > div {
+    margin: 4px;
+}
+        .product-info {
+          padding: 16px 8px;
+        }
+
+        .product-title {
+          font-size: 12px;
+          font-weight: 400;
+          color: #000;
+          margin: 0 0 4px 0;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          cursor: pointer;
+          transition: color 0.2s ease;
+        }
+
+        .product-title:hover {
+          color: #666;
+        }
+
+        .product-subtitle {
+          font-size: 12px;
+          color: #666;
           
-          @media (min-width: 701px) and (max-width: 724px) {
-            .cart-buy-text {
-              font-size: 12px;
-            }
+        }
+
+        .price-container {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .selling-price {
+          font-size: 12px;
+          font-weight: 400;
+          color: #000;
+        }
+
+        .regular-price {
+          font-size: 14px;
+          color: #999;
+          text-decoration: line-through;
+        }
+
+        @media (max-width: 768px) {
+          .action-icons {
+            opacity: 1;
+            transform: translateX(0);
           }
 
-          @media (min-width: 601px) and (max-width: 630px) {
-            .cart-buy-text {
-              font-size: 12px;
-            }
+          .icon-btn {
+            width: 40px;
+            height: 40px;
           }
 
-          @media only screen and (max-width: 393px) {
-            .cart-buy-text {
-              font-size: 12px;
-            }
+          .icon-btn svg {
+            width: 18px;
+            height: 18px;
           }
+
+          .product-info {
+            padding: 12px 6px;
+          }
+
+          .product-title {
+            font-size: 12px;
+          }
+
+          .product-subtitle {
+            font-size: 11px;
+          }
+
+          .selling-price {
+            font-size: 12px;
+          }
+
+          .regular-price {
+            font-size: 12px;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .icon-btn {
+            width: 36px;
+            height: 36px;
+          }
+
+          .icon-btn svg {
+            width: 16px;
+            height: 16px;
+          }
+        }
       `}</style>
 
       <SizeModal

@@ -203,11 +203,11 @@ ul, li {
 
 /* Card Text */
 .card h6 {
-    font-size: 20px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 400;
 }
 .card p {
-    margin-bottom: 10px;
+    margin-bottom: 5px;
 }
 
 /* Card Image */

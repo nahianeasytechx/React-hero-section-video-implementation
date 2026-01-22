@@ -6,7 +6,7 @@
     height: 100%;
     background: var(--white);
     box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
-    padding: 65px 20px 40px;
+    padding: 10px 20px 40px;
     z-index: 1999999;
     overflow: auto;
     transition: .4s;

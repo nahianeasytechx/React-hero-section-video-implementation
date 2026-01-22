@@ -207,7 +207,7 @@ function FooterContent() {
       </div>
 
       {/* Floating Call/Chat Icons */}
-      <div className="floating-icons">
+      <div className="floating-icons d-none">
         {webInfo?.wp_api_num && (
           <a
             href={`https://wa.me/${webInfo.wp_api_num}`}
@@ -241,7 +241,7 @@ function FooterContent() {
       </div>
 
       {/* Language Toggle Button - Above Middle Toggle Menu */}
-      <div className="language-toggle-wrapper-footer">
+      <div className="language-toggle-wrapper-footer d-none">
         <button
           className="language-toggle-btn-footer"
           onClick={toggleLanguage}
@@ -266,7 +266,7 @@ function FooterContent() {
       </div>
 
       {/* Vertical Middle Toggle Menu */}
-      <div className="middle-floating">
+      <div className="middle-floating d-none">
         <div
           className="toggle-menu-btn"
           onClick={() => setIsMenuOpen(!isMenuOpen)}

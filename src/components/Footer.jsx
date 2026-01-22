@@ -6,7 +6,6 @@ import CallToAction from './CallToAction';
 function Footer() {
     return ( 
         <>
-            <CallToAction />
             <FooterContent />
             <SizeModal />
         </>

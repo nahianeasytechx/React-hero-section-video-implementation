@@ -1,832 +1,670 @@
-import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useRef, useEffect } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { useCart } from "../CartContext";
 import { useWishlist } from "../WishlistContext";
 import useWebInfo from "../data/useWebInfo";
-import LOGO from '../assets/img/logo.png';
-
-
-// Products
-import useProducts from '../data/useProducts';
-
-// Categories
+import LOGO from "../assets/img/logo.png";
+import useProducts from "../data/useProducts";
 import useCategories from "../data/useCategories";
 
 function Navbar() {
-    
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const { webInfo } = useWebInfo();
+  const { products } = useProducts();
+  const { categories } = useCategories();
+  const { cartCount } = useCart();
+  const { wishlistCount } = useWishlist();
 
-    const { webInfo } = useWebInfo();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showCategoriesDropdown, setShowCategoriesDropdown] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
+  const [hoveredCategory, setHoveredCategory] = useState(null);
+  const [isDropdownHovered, setIsDropdownHovered] = useState(false);
+  const [isTriggerHovered, setIsTriggerHovered] = useState(false);
 
-    const { products } = useProducts();
-    const { categories } = useCategories();
+  const categoriesDropdownRef = useRef(null);
+  const categoriesTriggerRef = useRef(null);
+  const leaveTimerRef = useRef(null);
 
-    const { cartCount } = useCart();
-    const { wishlistCount } = useWishlist();
+  // Search functionality
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    setSearchTerm(value);
+    if (value.length > 0) {
+      const filtered = products.filter((p) =>
+        p.title.toLowerCase().includes(value.toLowerCase()),
+      );
+      setSuggestions(filtered.slice(0, 8)); // Limit to 8 suggestions
+    } else {
+      setSuggestions([]);
+    }
+  };
 
-    // Search Suggestions
-    const [searchTerm, setSearchTerm] = useState("");
-    const [suggestions, setSuggestions] = useState([]);
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (searchTerm.trim() !== "") {
+      navigate(`/search-results?query=${encodeURIComponent(searchTerm)}`);
+      setSuggestions([]);
+      setSearchTerm("");
+    }
+  };
 
-    const handleSearchChange = (e) => {
-        const value = e.target.value;
-        setSearchTerm(value);
+  // Navigation handlers
+  const goToWishlist = () => navigate("/wishlist");
 
-        if (value.length > 0) {
-            const filtered = products.filter((p) =>
-                p.title.toLowerCase().includes(value.toLowerCase())
-            );
-            setSuggestions(filtered);
-        } else {
-            setSuggestions([]);
+  const goToWhatsApp = (phone) => {
+    window.location.href = `https://api.whatsapp.com/send?phone=${phone}&text=I%20want%20to%20know%20about%20your%20products?`;
+  };
+
+  const user = JSON.parse(localStorage.getItem("user"));
+  const goToAccount = () => {
+    if (user) {
+      navigate("/dashboard");
+    } else {
+      navigate("/login");
+    }
+  };
+
+  // Cart functionality
+  const openCartBar = () => {
+    const cart = document.querySelector(".cart");
+    if (cart) cart.style.right = "0";
+  };
+
+  // Handle categories dropdown hover
+  const handleTriggerMouseEnter = () => {
+    clearTimeout(leaveTimerRef.current);
+    setIsTriggerHovered(true);
+    setShowCategoriesDropdown(true);
+  };
+
+  const handleTriggerMouseLeave = () => {
+    setIsTriggerHovered(false);
+    if (!isDropdownHovered) {
+      leaveTimerRef.current = setTimeout(() => {
+        if (!isDropdownHovered) {
+          setShowCategoriesDropdown(false);
+          setHoveredCategory(null);
         }
+      }, 150);
+    }
+  };
 
-    };
-    // END
+  const handleDropdownMouseEnter = () => {
+    clearTimeout(leaveTimerRef.current);
+    setIsDropdownHovered(true);
+  };
 
-
-    // Handle search button click / form submit
-    const handleSearchSubmit = (e) => {
-        e.preventDefault(); // prevent page reload
-        if (searchTerm.trim() !== "") {
-            navigate(`/search-results?query=${encodeURIComponent(searchTerm)}`);
-            setSuggestions([]); // clear suggestions after search
+  const handleDropdownMouseLeave = () => {
+    setIsDropdownHovered(false);
+    if (!isTriggerHovered) {
+      leaveTimerRef.current = setTimeout(() => {
+        if (!isTriggerHovered) {
+          setShowCategoriesDropdown(false);
+          setHoveredCategory(null);
         }
-    };
-    
-
-    /* MENU BUTTON */
-    const openMenuBtn = () => {
-        const pages = document.getElementById('pages');
-        pages.style.left = '0';
+      }, 150);
     }
+  };
 
-    const closeMenuBtn = () => {
-        const pages = document.getElementById('pages');
-        pages.style.left = '-100%';
-    }
-    /* END */
-    
-
-    /* OPEN CART BUTTON */
-    const openCartBar = () => {
-        const cart = document.querySelector('.cart');
-        cart.style.right = '0';
-    }
-    /* END */
-
-
-    /* DROPDOWN BUTTON */
-    const showAllCategories = () => {
-        document.getElementById("allCategoriesDropdown").style.display = "grid";
-    }
-                                
-    const hideAllCategories = () => {
-        document.getElementById("allCategoriesDropdown").style.display = "none";
-    }
-    /* END */
-
-
-    /* MOBILE SEARCH BAR */
-    const openMobileSearch = () => {
-        const searchBtn = document.querySelector('.search-icon');
-        const closeSearchBtn = document.querySelector('.search-close-icon');
-        const searchBox = document.querySelector('.mobile-search-box');
-
-        searchBox.style.display = 'block';
-        closeSearchBtn.style.display = 'block';
-        searchBtn.style.display = 'none';
-    }
-
-    const closeMobileSearch = () => {
-        const searchBtn = document.querySelector('.search-icon');
-        const closeSearchBtn = document.querySelector('.search-close-icon');
-        const searchBox = document.querySelector('.mobile-search-box');
-
-        searchBox.style.display = 'none';
-        closeSearchBtn.style.display = 'none';
-        searchBtn.style.display = 'block';
-    }
-    /* END */
-
-    
-    const goToWishlist = () => {
-        navigate("/wishlist");
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        categoriesDropdownRef.current &&
+        !categoriesDropdownRef.current.contains(event.target) &&
+        categoriesTriggerRef.current &&
+        !categoriesTriggerRef.current.contains(event.target)
+      ) {
+        setShowCategoriesDropdown(false);
+        setHoveredCategory(null);
+        setIsDropdownHovered(false);
+        setIsTriggerHovered(false);
+      }
     };
 
-    const goToWhatsApp = (phone) => {
-        window.location.href = `https://api.whatsapp.com/send?phone=${phone}&text=I%20want%20to%20know%20about%20your%20products?`;
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      clearTimeout(leaveTimerRef.current);
+    };
+  }, []);
+
+  // Close mobile menu when pressing Escape
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setShowMobileMenu(false);
+        setShowMobileSearch(false);
+      }
     };
 
-    // Get logged-in user from localStorage
-    const user = JSON.parse(localStorage.getItem('user'));
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, []);
 
-    const goToAccount = () => {
-        if (user) {
-            navigate("/dashboard");
-        } else {
-            navigate("/login");
-        }
-    };
+  // Mobile subcategory toggle
+  const [expandedCategories, setExpandedCategories] = useState({});
+  const toggleCategory = (categoryId) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  };
 
-    return (
-        <>
-            <nav
-                id="home"
-                style={{
-                    position: "sticky",
-                    top: "0",
-                    zIndex: "1000",
-                    background: "#fff",
-                }}
-            >
-                <div className="container">
-                    {/* Middle */}
-                    <div className="inner p-1">
-                        {/* Mobile Menu Button */}
-                        <div className="mobile-menu" id="mobile-menu-btn">
-                            <a onClick={openMenuBtn}>
-                                <i className="ri-menu-2-line"></i>
-                            </a>
-                        </div>
+  // Get subcategories for hovered category
+  const getSubcategories = () => {
+    if (!hoveredCategory || !categories) return [];
+    const category = categories.find((c) => c.id === hoveredCategory);
+    return category?.sub_category || [];
+  };
 
-                        {/* Order tracking Mobile */}
-                        <Link
-                            className="order-tracker-icon"
-                            to="/order-tracking"
-                            style={{ color: "#333", fontWeight: "500" }}
-                        >
-                            <span>
-                                <b>
-                                    <i
-                                        style={{
-                                            fontSize: "25px",
-                                            padding: "0 20px",
+  // Get category title for hovered category
+  const getCategoryTitle = () => {
+    if (!hoveredCategory || !categories) return "";
+    const category = categories.find((c) => c.id === hoveredCategory);
+    return category?.title || "";
+  };
+
+  // Get category link for hovered category
+  const getCategoryLink = () => {
+    if (!hoveredCategory || !categories) return "#";
+    const category = categories.find((c) => c.id === hoveredCategory);
+    return category?.link || "#";
+  };
+
+  return (
+    <>
+      <nav className="compact-navbar">
+        <div className="nav-container">
+          {/* Mobile menu button */}
+          <button
+            className="mobile-menu-btn"
+            onClick={() => setShowMobileMenu(true)}
+            aria-label="Open menu"
+          >
+            <i className="ri-menu-2-line"></i>
+          </button>
+
+          {/* Logo */}
+          <div className="nav-logo">
+            <Link to="/">
+              <img src={LOGO} alt={webInfo?.name || "Logo"} />
+            </Link>
+          </div>
+
+
+          <div className="">
+            {/* Action Buttons */}
+            <div className="nav-actions">
+                        {/* Mobile search button */}
+          <button
+            className="mobile-search-btn"
+            onClick={() => setShowMobileSearch(true)}
+            aria-label="Search"
+          >
+            <i className="ri-search-line"></i>
+          </button>
+              {/* Desktop Categories Dropdown - FIXED */}
+              <div className="desktop-categories">
+                <div
+                  ref={categoriesTriggerRef}
+                  className="categories-dropdown-trigger"
+                  onMouseEnter={handleTriggerMouseEnter}
+                  onMouseLeave={handleTriggerMouseLeave}
+                >
+                  <i className="ri-apps-2-line"></i>
+                  <span>All Categories</span>
+                  <i className="ri-arrow-down-s-line"></i>
+                </div>
+
+                {showCategoriesDropdown &&
+                  categories &&
+                  categories.length > 0 && (
+                    <div
+                      ref={categoriesDropdownRef}
+                      className="categories-dropdown"
+                      onMouseEnter={handleDropdownMouseEnter}
+                      onMouseLeave={handleDropdownMouseLeave}
+                    >
+                      <div className="categories-dropdown-container">
+                        {/* Subcategories Column - ALWAYS VISIBLE */}
+                        <div className="subcategories-column">
+                          {hoveredCategory ? (
+                            <>
+                              <div className="subcategories-header">
+                                <h4>{getCategoryTitle()}</h4>
+                                <Link
+                                  to={getCategoryLink()}
+                                  className="view-all-link"
+                                  onClick={() => {
+                                    setShowCategoriesDropdown(false);
+                                    setHoveredCategory(null);
+                                  }}
+                                >
+                                  View All{" "}
+                                  <i className="ri-arrow-right-line"></i>
+                                </Link>
+                              </div>
+
+                              <div className="subcategories-grid">
+                                {getSubcategories().length > 0 ? (
+                                  getSubcategories()
+                                    .slice(0, 12) // Limit to 12 subcategories
+                                    .map((sub) => (
+                                      <Link
+                                        key={sub.id}
+                                        to={sub.link}
+                                        className="subcategory-item"
+                                        onClick={() => {
+                                          setShowCategoriesDropdown(false);
+                                          setHoveredCategory(null);
                                         }}
-                                        className="ri-map-pin-line"
-                                    ></i>
-                                </b>
-                            </span>
-                        </Link>
-
-                        {/* Logo Area */}
-                        <div className="logo pb-3 pt-2">
-                            <Link to="/">
-                                <img style={{ width: '70px' }} src={LOGO} />
-                            </Link>
+                                      >
+                                        {sub.title}
+                                      </Link>
+                                    ))
+                                ) : (
+                                  <div className="no-subcategories">
+                                    No subcategories available
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="select-category-message">
+                              <div className="message-icon">
+                                <i className="ri-arrow-left-line"></i>
+                              </div>
+                              <h4>Select a Category</h4>
+                              <p>
+                                Hover over a category to see its subcategories
+                              </p>
+                            </div>
+                          )}
                         </div>
-
-                        {/* Order tracking */}
+                        <div className="categories-column">
+                          {categories.map((category) => (
+                            <div
+                              key={category.id}
+                              className={`category-menu-item ${hoveredCategory === category.id ? "active" : ""}`}
+                              onMouseEnter={() =>
+                                setHoveredCategory(category.id)
+                              }
+                            >
+                              <Link
+                                to={category.link}
+                                className="category-link"
+                                onClick={() => {
+                                  setShowCategoriesDropdown(false);
+                                  setHoveredCategory(null);
+                                }}
+                              >
+                                {category.sub_category &&
+                                  category.sub_category.length > 0 && (
+                                    <i className="ri-arrow-left-s-line"></i>
+                                  )}
+                                <span>{category.title}</span>
+                              </Link>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+              </div>
+              {/* <div className="nav-search">
+                <form onSubmit={handleSearchSubmit} className="search-form">
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={handleSearchChange}
+                    placeholder="Search products..."
+                    autoComplete="off"
+                  />
+                  <button type="submit" aria-label="Search">
+                    <i className="ri-search-line"></i>
+                  </button>
+                  {suggestions.length > 0 && (
+                    <div className="search-suggestions">
+                      {suggestions.map((product) => (
                         <Link
-                            className="order-tracker-icon-2"
-                            to="/order-tracking"
-                            style={{ color: "#333", fontWeight: "500" }}
+                          key={product.id}
+                          to={product.link}
+                          onClick={() => {
+                            setSuggestions([]);
+                            setSearchTerm("");
+                          }}
+                          className="suggestion-item"
                         >
-                            <span>
-                                <b>
-                                    <i
-                                        style={{ fontSize: "28px" }}
-                                        className="ri-map-pin-line"
-                                    ></i>
-                                </b>
+                          <img src={product.img} alt={product.title} />
+                          <div className="suggestion-info">
+                            <span className="suggestion-title">
+                              {product.title}
                             </span>
+                            <span className="price">
+                              ৳ {product.selling_price}
+                            </span>
+                          </div>
                         </Link>
+                      ))}
+                    </div>
+                  )}
+                </form>
+              </div> */}
 
-                        {/* Start Search Bar */}
+              {/* Contact */}
+              <button
+                className="nav-action-btn contact-btn"
+                onClick={() => goToWhatsApp(webInfo?.phone || "1XXXXXXXXX")}
+                title="Contact us"
+              >
+                <i className="ri-whatsapp-line"></i>
+              </button>
+
+              {/* Wishlist */}
+              <button
+                className="nav-action-btn wishlist-btn d-none d-lg-block"
+                onClick={goToWishlist}
+                title="Wishlist"
+              >
+                <i className="ri-heart-line"></i>
+                {wishlistCount > 0 && (
+                  <span className="action-counter">{wishlistCount}</span>
+                )}
+              </button>
+
+              {/* Cart */}
+              <button
+                className="nav-action-btn cart-btn"
+                onClick={openCartBar}
+                title="Cart"
+              >
+                <i className="ri-shopping-cart-2-line"></i>
+                {cartCount > 0 && (
+                  <span className="action-counter">{cartCount}</span>
+                )}
+              </button>
+
+              {/* Account */}
+              <button
+                className="nav-action-btn account-btn"
+                onClick={goToAccount}
+                title={user ? "My Account" : "Login/Signup"}
+              >
+                <i className="ri-user-line"></i>
+              </button>
+              {/* Order Tracking - Desktop */}
+              <Link
+                to="/order-tracking"
+                className="desktop-order-tracker"
+                title="Track order"
+              >
+                <i className="ri-map-pin-line"></i>
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Menu */}
+        {showMobileMenu && (
+          <div className="mobile-menu-overlay">
+            <div className="mobile-menu-content">
+              {/* Header */}
+              <div className="mobile-menu-header">
+                <Link to="/" onClick={() => setShowMobileMenu(false)}>
+                  <img src={LOGO} alt={webInfo?.name || "Logo"} />
+                </Link>
+                <button
+                  className="close-menu-btn"
+                  onClick={() => setShowMobileMenu(false)}
+                  aria-label="Close menu"
+                >
+                  <i className="ri-close-line"></i>
+                </button>
+              </div>
+
+              {/* Navigation Links */}
+              <div className="mobile-nav-links">
+                <Link
+                  to="/"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-home-line"></i> Home
+                </Link>
+                <Link
+                  to="/shop"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-store-line"></i> Shop
+                </Link>
+
+                {/* Mobile Categories - FIXED */}
+                <div className="mobile-categories-section">
+                  <div className="mobile-categories-title">
+                    <i className="ri-apps-2-line"></i> Categories
+                  </div>
+                  {categories &&
+                    categories.map((category) => (
+                      <div key={category.id} className="mobile-category">
                         <div
-                        className="search-area"
-                        style={{ border: "none", margin: "0", padding: "0 20px" }}
+                          className="mobile-category-header"
+                          onClick={() => toggleCategory(category.id)}
                         >
-                        <div className="search-row row">
-                            <form
-                                onSubmit={handleSearchSubmit} 
-                                className="search-row dropdown"
-                                style={{ display: "flex", alignItems: "center", position: "relative" }}
-                            >
-                            <input
-                                id="input-box"
-                                type="text"
-                                value={searchTerm}
-                                onChange={handleSearchChange}
-                                placeholder="Search Your Product Here"
-                                autoComplete="off"
-                                className="form-control"
-                                style={{
-                                    width: "100px",
-                                    flex: "1",
-                                    border: "1px solid #ccc",
-                                    borderRight: "none",
-                                    borderRadius: "5px 0 0 5px",
-                                    padding: "10px",
-                                }}
-                            />
-
-                            <button
-                                type="submit"
-                                style={{
-                                background: "#000",
-                                border: "none",
-                                padding: "10px 15px",
-                                borderRadius: "0 5px 5px 0",
-                                cursor: "pointer",
-                                }}
-                            >
-                                <i
-                                className="ri-search-line"
-                                style={{ color: "#ffffff", fontSize: "18px" }}
-                                ></i>
-                            </button>
-
-                            {/* Start Suggested Product List */}
-                            <div
-                                className="search-suggestions"
-                                style={{
-                                    position: "absolute",
-                                    top: "100%",
-                                    left: "0",
-                                    width: "100%",
-                                    background: "white",
-                                    border: "1px solid #ccc",
-                                    borderTop: "none",
-                                    zIndex: "1000",
-                                    display: suggestions.length ? "block" : "none",
-                                }}
-                            >
-                                {suggestions.map((product) => (
-                                    <Link 
-                                        key={product.id} 
-                                        to={product.link} 
-                                        className="dropdown-item d-flex align-items-center p-2"
-                                        onClick={() => setSuggestions([])} // close suggestions after click
-                                        style={{ textDecoration: 'none', color: '#333' }}
-                                    >
-                                        <img
-                                            src={product.img}
-                                            alt={product.title}
-                                            style={{
-                                                width: '50px',
-                                                height: '50px',
-                                                objectFit: 'cover',
-                                                marginRight: '10px'
-                                            }}
-                                        />
-                                        <span style={{ flex: 1 }}>{product.title}</span>
-                                        <span>৳ {product.selling_price}</span>
-                                    </Link>
-                                ))}
-                            </div>
-                            {/* End Suggested Product List */}
-
-                            </form>
+                          <span>{category.title}</span>
+                          {category.sub_category &&
+                            category.sub_category.length > 0 && (
+                              <i
+                                className={`ri-arrow-right-s-line ${expandedCategories[category.id] ? "expanded" : ""}`}
+                              ></i>
+                            )}
                         </div>
 
-                        <div className="mobile-search-area">
-
-                            <i 
-                                className = "ri-search-line search-icon" 
-                                onClick = {openMobileSearch}
-                                style={{ fontSize: "25px" }}
-                            >
-                            </i>
-
-                            <i 
-                                className="ri-close-fill search-close-icon"
-                                onClick = {closeMobileSearch}
-                            >
-                            </i>
-
-                        </div>
-                        </div>
-                        {/* End Search Bar */}
-
-
-                        {/* Wishlist for mobile */}
-                        <div className="wish-logo">
-                            <div className="cart-container">
-                                <div
-                                    onClick={goToWishlist}
-                                    className="cart-icon"
-                                    style={{ cursor: "pointer" }}
+                        {expandedCategories[category.id] &&
+                          category.sub_category && (
+                            <div className="mobile-subcategories">
+                              {category.sub_category.map((sub) => (
+                                <Link
+                                  key={sub.id}
+                                  to={sub.link}
+                                  onClick={() => setShowMobileMenu(false)}
+                                  className="mobile-subcategory-link"
                                 >
-                                    <i
-                                        className="ri-heart-line"
-                                        style={{ fontSize: "25px" }}
-                                    ></i>
-                                </div>
-                                <div className="cart-counter count-wish">{wishlistCount}</div>
+                                  {sub.title}
+                                </Link>
+                              ))}
+                              <Link
+                                to={category.link}
+                                onClick={() => setShowMobileMenu(false)}
+                                className="mobile-subcategory-link view-all"
+                              >
+                                View All <i className="ri-arrow-right-line"></i>
+                              </Link>
                             </div>
-                        </div>
-
-                        {/* Button Area */}
-                        <div
-                            className="btn-area"
-                            style={{
-                                width: "auto",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "end",
-                            }}
-                        >
-                            {/* Call */}
-                            <div 
-                                style={{cursor: 'pointer'}} 
-                                className="call" 
-                                onClick={() => goToWhatsApp(`${webInfo?.phone || "1XXXXXXXXX"}`)}
-                            > 
-                                <i className="ri-whatsapp-line"></i>
-                                <div className="txt-area">
-                                    <p className="bold-title">Call Now</p>
-                                    <p className="gray-title">{webInfo?.phone || "01XXXXXXXXX"}</p>
-                                </div>
-                            </div>
-
-                            {/* CartBar */}
-                            <div className="cart-btn">
-                                <div className="cart-container">
-                                    <div
-                                        onClick={openCartBar}
-                                        className="cart-icon"
-                                        style={{ cursor: "pointer" }}
-                                    >
-                                        <i className="ri-shopping-cart-2-line"></i>
-                                    </div>
-                                    <div className="cart-counter top-cart-counter" style={{background: '#ce4420'}}>
-                                        {cartCount}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Wishlist */}
-                            <div className="cart-btn">
-                                <div className="cart-container">
-                                    <div
-                                        onClick={goToWishlist}
-                                        className="cart-icon"
-                                        style={{ cursor: "pointer" }}
-                                    >
-                                        <i className="ri-heart-line"></i>
-                                    </div>
-                                    <div className="cart-counter count-wish">{wishlistCount}</div>
-                                </div>
-                            </div>
-
-                            {/* account */}
-                            <div
-                                className="prfl login-btn "
-                                onClick={goToAccount}
-                                style={{ cursor: "pointer", border: 'none' }}
-                            >
-                                <i 
-                                    className="ri-user-line"
-                                    style={{ fontSize: '36px' }}
-                                ></i>
-                                <div className="txt-area">
-                                    <p className="bold-title">Account</p>
-                                    <p className="gray-title">Login/Signup</p>
-                                </div>
-                            </div>
-                        </div>
-                        {/* END */}
-                    </div>
+                          )}
+                      </div>
+                    ))}
                 </div>
 
-                {/* Inline style moved to CSS or removed */}
+                <Link
+                  to="/blog"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-article-line"></i> Blog
+                </Link>
+                <Link
+                  to="/about-us"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-information-line"></i> About
+                </Link>
+                <Link
+                  to="/contact-us"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-contacts-line"></i> Contact
+                </Link>
+                <Link
+                  to="/order-tracking"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="mobile-nav-link"
+                >
+                  <i className="ri-map-pin-line"></i> Track Order
+                </Link>
+              </div>
 
-                {/* Bottom */}
-                <div className="pages nav-page" id="pages">
-                    <div className="container container-mobilebar">
-                        <div className="hide-menu" id="mobile-menu-btn"
-                        style={{
-                            // display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '0px 0',
-                        }}
-                        >
-                            {/* Logo Area */}
-                            
-                            <div className='mt-3'>
-                                <Link to="/">
-                                    {webInfo?.logo ? <img style={{ width: '70px' }} src={LOGO} /> : <img style={{ width: '120px' }} src={webInfo?.logo} />}
-                                </Link>
-                            </div>
-                            
-                            <div
-                                className="close-mobile-menu-btn pt-3"
-                                style={{ textAlign: "right" }}
-                            >
-                                {/* Close Button */}
-                                <button 
-                                    onClick={closeMenuBtn}
-                                    style={{
-                                        width: '40px',
-                                        height: '40px',
-                                        borderRadius: '50%',
-                                        border: 'none',
-                                        background: '#f5f5f5',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: 'pointer',
-                                        transition: 'all 0.2s',
-                                    }}
-                                    onMouseOver={(e) => {
-                                        e.currentTarget.style.background = '#e8e8e8';
-                                        e.currentTarget.style.transform = 'rotate(90deg)';
-                                    }}
-                                    onMouseOut={(e) => {
-                                        e.currentTarget.style.background = '#f5f5f5';
-                                        e.currentTarget.style.transform = 'rotate(0deg)';
-                                    }}
-                                >
-                                    <i className="ri-close-line" style={{ fontSize: '22px', color: '#666' }}></i>
-                                </button>
-                            </div>
-                            
-                        </div>
-                    </div><hr className='mobile-logo-line' />
+              {/* Contact Info */}
+              <div className="mobile-contact-info">
+                <h4>
+                  <i className="ri-contacts-line"></i> Contact Us
+                </h4>
+                {webInfo?.email && (
+                  <p>
+                    <i className="ri-mail-line"></i> {webInfo.email}
+                  </p>
+                )}
+                {webInfo?.phone && (
+                  <p>
+                    <i className="ri-phone-line"></i> {webInfo.phone}
+                  </p>
+                )}
+                {webInfo?.address && (
+                  <p>
+                    <i className="ri-map-pin-line"></i> {webInfo.address}
+                  </p>
+                )}
+              </div>
 
-                    <div className="container container-mobilebar">
-                        <ul style={{ marginLeft: '-13px', fontWeight: 500, paddingLeft: '0' }}>
-
-                            {/* Dropdown Category Menu */}
-                            <li 
-                                className="deks-cat" 
-                                style={{position: 'relative',borderLeft: '1px solid #fff', borderRight: '1px solid #fff'}} 
-                                onMouseOver={showAllCategories} 
-                                onMouseOut={hideAllCategories}
-                            >
-                                <Link to="/categories">
-                                    <div 
-                                    className="nav-text text-uppercase px-3" 
-                                    style={{padding: '10px', cursor: 'pointer'}}
-                                    >
-                                        All Categories <i class="ri-apps-2-line"></i>
-                                    </div>
-                                </Link>
-                                <div 
-                                    className="all-categories-dropdown" 
-                                    id="allCategoriesDropdown"
-                                >
-                                    {categories.map((category) => (
-                                    <div className="category-with-sub">
-                                        <Link 
-                                            to={category.link}
-                                            className='text-uppercase'
-                                        >
-                                        {category.title}
-                                        <i 
-                                            className="ri-arrow-right-s-line" 
-                                            style={{float: 'right'}}>
-                                        </i>
-                                        </Link>
-                                        <div className="subcategory-dropdown">
-                                            {category.sub_category.map((sub) => (
-                                                <Link className='text-uppercase' key={sub.id} to={sub.link}>
-                                                    {sub.title}
-                                                </Link>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    ))}
-                                </div>
-                            </li>
-                            {/* End */}
-
-                            <li style={{ padding: "10px 20px" }}>
-                                <Link className='nav-text text-uppercase' to="/">
-                                    Home
-                                </Link>
-                            </li>
-
-                            <li style={{ padding: "10px 20px" }}>
-                                <Link className='nav-text text-uppercase' to="/shop">
-                                    Shop <i className="ri-store-2-line"></i>
-                                </Link>
-                            </li>
-                            
-                            
-                            {/* Fetch Categories */}
-                            {categories.map((category) => (
-                                <li className='mobile-category-list' key={category.id} style={{ padding: "10px 20px" }}>
-                                    <div className="dropdown">
-                                        <button
-                                            className="nav-text text-uppercase"
-                                            onClick={() => dropdownBtn(category.id)}
-                                        >
-                                        {category.title}
-                                        <i className="ri-arrow-down-s-line"></i>
-                                        </button>
-
-                                        <div className={`content content${category.id}`}>
-                                        {category.sub_category.map((sub) => (
-                                            <Link className='text-uppercase' key={sub.id} to={sub.link}>
-                                            {sub.title}
-                                            </Link>
-                                        ))}
-                                        </div>
-                                    </div>
-                                </li>
-                            ))}
-                            {/* End */}
-
-                            <li style={{ padding: "10px 20px" }}>
-                                <Link className='nav-text text-uppercase' to="/blog">
-                                    Blog
-                                </Link>
-                            </li>
-
-                            <li style={{ padding: "10px 20px" }}>
-                                <Link className='nav-text text-uppercase' to="/about-us">
-                                    About
-                                </Link>
-                            </li>
-
-                            <li style={{ padding: "10px 20px" }}>
-                                <Link className='nav-text text-uppercase' to="/contact-us">
-                                    Contact
-                                </Link>
-                            </li>
-                            
-                        </ul>
-
-                        <div className="mobile-menu-bottom">
-                            <br />
-                            <p className='px-2 mb-3'><b>Find Us</b></p>
-                            <div className="address-info card card-body border p-4">
-                                
-                                <p><i className="ri-mail-line"></i> <span>{webInfo?.email}</span></p>
-                                <p><i className="ri-phone-line"></i> <span>{webInfo?.phone}</span></p>
-                                <p><i className="ri-map-pin-line"></i> <span>{webInfo?.address}</span></p>
-                            </div>
-
-                            <br />
-                            {/* Social Links */}
-                            <div className='px-2'>
-                                <p style={{ 
-                                    fontWeight: '700', 
-                                    fontSize: '14px', 
-                                    color: '#1a1a1a',
-                                    marginBottom: '12px'
-                                }}>
-                                    Follow Us
-                                </p>
-                                <div style={{
-                                    display: 'flex',
-                                    gap: '10px',
-                                    flexWrap: 'wrap'
-                                }}>
-                                    {webInfo?.fb_link && (
-                                        <a 
-                                            href={webInfo.fb_link} 
-                                            target="_blank" 
-                                            rel="noopener noreferrer"
-                                            style={{
-                                                width: '44px',
-                                                height: '44px',
-                                                borderRadius: '12px',
-                                                background: '#fff',
-                                                border: '1px solid #e8e8e8',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                transition: 'all 0.2s',
-                                                textDecoration: 'none'
-                                            }}
-                                            onMouseOver={(e) => {
-                                                e.currentTarget.style.background = '#1877f2';
-                                                e.currentTarget.style.borderColor = '#1877f2';
-                                                e.currentTarget.querySelector('i').style.color = '#fff';
-                                            }}
-                                            onMouseOut={(e) => {
-                                                e.currentTarget.style.background = '#fff';
-                                                e.currentTarget.style.borderColor = '#e8e8e8';
-                                                e.currentTarget.querySelector('i').style.color = '#1877f2';
-                                            }}
-                                        >
-                                            <i className="ri-facebook-circle-fill" style={{ 
-                                                fontSize: '20px', 
-                                                color: '#1877f2',
-                                                transition: 'all 0.2s'
-                                            }}></i>
-                                        </a>
-                                    )}
-                                    {webInfo?.insta_link && (
-                                        <a 
-                                            href={webInfo.insta_link} 
-                                            target="_blank" 
-                                            rel="noopener noreferrer"
-                                            style={{
-                                                width: '44px',
-                                                height: '44px',
-                                                borderRadius: '12px',
-                                                background: '#fff',
-                                                border: '1px solid #e8e8e8',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                transition: 'all 0.2s',
-                                                textDecoration: 'none'
-                                            }}
-                                            onMouseOver={(e) => {
-                                                e.currentTarget.style.background = 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)';
-                                                e.currentTarget.style.borderColor = 'transparent';
-                                                e.currentTarget.querySelector('i').style.color = '#fff';
-                                            }}
-                                            onMouseOut={(e) => {
-                                                e.currentTarget.style.background = '#fff';
-                                                e.currentTarget.style.borderColor = '#e8e8e8';
-                                                e.currentTarget.querySelector('i').style.color = '#e1306c';
-                                            }}
-                                        >
-                                            <i className="ri-instagram-line" style={{ 
-                                                fontSize: '20px', 
-                                                color: '#e1306c',
-                                                transition: 'all 0.2s'
-                                            }}></i>
-                                        </a>
-                                    )}
-                                    {webInfo?.yt_link && (
-                                        <a 
-                                            href={webInfo.yt_link} 
-                                            target="_blank" 
-                                            rel="noopener noreferrer"
-                                            style={{
-                                                width: '44px',
-                                                height: '44px',
-                                                borderRadius: '12px',
-                                                background: '#fff',
-                                                border: '1px solid #e8e8e8',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                transition: 'all 0.2s',
-                                                textDecoration: 'none'
-                                            }}
-                                            onMouseOver={(e) => {
-                                                e.currentTarget.style.background = '#ff0000';
-                                                e.currentTarget.style.borderColor = '#ff0000';
-                                                e.currentTarget.querySelector('i').style.color = '#fff';
-                                            }}
-                                            onMouseOut={(e) => {
-                                                e.currentTarget.style.background = '#fff';
-                                                e.currentTarget.style.borderColor = '#e8e8e8';
-                                                e.currentTarget.querySelector('i').style.color = '#ff0000';
-                                            }}
-                                        >
-                                            <i className="ri-youtube-line" style={{ 
-                                                fontSize: '20px', 
-                                                color: '#ff0000',
-                                                transition: 'all 0.2s'
-                                            }}></i>
-                                        </a>
-                                    )}
-                                    {webInfo?.twitter_link && (
-                                        <a 
-                                            href={webInfo.twitter_link} 
-                                            target="_blank" 
-                                            rel="noopener noreferrer"
-                                            style={{
-                                                width: '44px',
-                                                height: '44px',
-                                                borderRadius: '12px',
-                                                background: '#fff',
-                                                border: '1px solid #e8e8e8',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                transition: 'all 0.2s',
-                                                textDecoration: 'none'
-                                            }}
-                                            onMouseOver={(e) => {
-                                                e.currentTarget.style.background = '#000';
-                                                e.currentTarget.style.borderColor = '#000';
-                                                e.currentTarget.querySelector('i').style.color = '#fff';
-                                            }}
-                                            onMouseOut={(e) => {
-                                                e.currentTarget.style.background = '#fff';
-                                                e.currentTarget.style.borderColor = '#e8e8e8';
-                                                e.currentTarget.querySelector('i').style.color = '#000';
-                                            }}
-                                        >
-                                            <i className="ri-twitter-x-line" style={{ 
-                                                fontSize: '20px', 
-                                                color: '#000',
-                                                transition: 'all 0.2s'
-                                            }}></i>
-                                        </a>
-                                    )}
-                                </div>
-                            </div>
-                            <br />
-                        </div>
-
-                    </div><hr className="mobile-menu-bottom" />
-
-                    <div className="container container-mobilebar mobile-menu-bottom">
-                        
-                        <p className="copyright mb-3" style={{ color: '#000000ff' }}>
-                        © 2025 <a style={{ color: '#000' }}>{webInfo?.name}</a>. All rights reserved.
-                        </p>
-                        {/* End First Bottom Navbar */}
-                    </div>
+              {/* Social Links */}
+              <div className="mobile-social-links">
+                <h4>
+                  <i className="ri-share-line"></i> Follow Us
+                </h4>
+                <div className="social-icons">
+                  {webInfo?.fb_link && (
+                    <a
+                      href={webInfo.fb_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="social-icon facebook"
+                    >
+                      <i className="ri-facebook-circle-fill"></i>
+                    </a>
+                  )}
+                  {webInfo?.insta_link && (
+                    <a
+                      href={webInfo.insta_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="social-icon instagram"
+                    >
+                      <i className="ri-instagram-line"></i>
+                    </a>
+                  )}
+                  {webInfo?.yt_link && (
+                    <a
+                      href={webInfo.yt_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="social-icon youtube"
+                    >
+                      <i className="ri-youtube-line"></i>
+                    </a>
+                  )}
+                  {webInfo?.twitter_link && (
+                    <a
+                      href={webInfo.twitter_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="social-icon twitter"
+                    >
+                      <i className="ri-twitter-x-line"></i>
+                    </a>
+                  )}
                 </div>
+              </div>
 
-                <div className="container">
-                    {/* Search Bar For Mobile */}
-                    <div className="mobile-search-box">
-                        <form
-                            onSubmit={handleSearchSubmit}
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                position: "relative",
-                            }}
-                        >
-                            <input
-                                id="input-box-mobile"
-                                type="text"
-                                name="query"
-                                value={searchTerm}
-                                onChange={handleSearchChange}
-                                placeholder="Search Your Product Here"
-                                autoComplete="off"
-                                className="form-control"
-                                style={{
-                                    flex: 1,
-                                    border: "1px solid #ccc",
-                                    borderRight: "none",
-                                    borderRadius: "5px 0 0 5px",
-                                    padding: "10px",
-                                }}
-                            />
+              {/* Copyright */}
+              <div className="mobile-copyright">
+                © {new Date().getFullYear()} {webInfo?.name || "Shop"}. All
+                rights reserved.
+              </div>
+            </div>
+          </div>
+        )}
 
-                            <button
-                                type="submit"
-                                style={{
-                                    background: "#000",
-                                    border: "none",
-                                    padding: "10px 15px",
-                                    borderRadius: "0 5px 5px 0",
-                                    cursor: "pointer",
-                                }}
-                            >
-                                <i
-                                    className="ri-search-line"
-                                    style={{
-                                        color: "#fff",
-                                        fontSize: "18px",
-                                    }}
-                                ></i>
-                            </button>
+        {/* Mobile Search Overlay */}
+        {showMobileSearch && (
+          <div className="mobile-search-overlay">
+            <div className="mobile-search-content">
+              <div className="mobile-search-header">
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="mobile-search-form"
+                >
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={handleSearchChange}
+                    placeholder="Search products..."
+                    autoComplete="off"
+                    autoFocus
+                  />
+                  <button type="submit">
+                    <i className="ri-search-line"></i>
+                  </button>
+                </form>
+                <button
+                  className="close-search-btn"
+                  onClick={() => {
+                    setShowMobileSearch(false);
+                    setSearchTerm("");
+                    setSuggestions([]);
+                  }}
+                >
+                  <i className="ri-close-line"></i>
+                </button>
+              </div>
 
-
-                            <div
-                                className="search-suggestions-mobile"
-                                style={{
-                                    position: "absolute",
-                                    top: "100%",
-                                    left: 0,
-                                    width: "100%",
-                                    background: "white",
-                                    border: "1px solid #ccc",
-                                    borderTop: "none",
-                                    zIndex: "1000",
-                                    display: suggestions.length ? "block" : "none",
-                                    maxHeight: "250px",
-                                    overflowY: "auto"
-                                }}
-                            >
-                                {suggestions.map((product) => (
-                                    <Link 
-                                        key={product.id} 
-                                        to={product.link} 
-                                        className="dropdown-item d-flex align-items-center p-2"
-                                        onClick={() => setSuggestions([])} // close list after click
-                                        style={{ textDecoration: 'none', color: '#333' }}
-                                    >
-                                        <img
-                                            src={product.img}
-                                            alt={product.title}
-                                            style={{
-                                                width: '50px',
-                                                height: '50px',
-                                                objectFit: 'cover',
-                                                marginRight: '10px'
-                                            }}
-                                        />
-                                        <span style={{ flex: 1 }}>{product.title}</span>
-                                        <span>৳ {product.selling_price}</span>
-                                    </Link>
-                                ))}
-                            </div>
-
-                        </form>
-                    </div>
+              {suggestions.length > 0 && (
+                <div className="mobile-search-suggestions">
+                  {suggestions.map((product) => (
+                    <Link
+                      key={product.id}
+                      to={product.link}
+                      onClick={() => {
+                        setSuggestions([]);
+                        setSearchTerm("");
+                        setShowMobileSearch(false);
+                      }}
+                      className="mobile-suggestion-item"
+                    >
+                      <img src={product.img} alt={product.title} />
+                      <div className="mobile-suggestion-info">
+                        <span className="mobile-suggestion-title">
+                          {product.title}
+                        </span>
+                        <span className="mobile-price">
+                          ৳ {product.selling_price}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
                 </div>
-            </nav>
-        </>
-    );
+              )}
+            </div>
+          </div>
+        )}
+      </nav>
+    </>
+  );
 }
 
 export default Navbar;

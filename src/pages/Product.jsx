@@ -42,21 +42,7 @@ function Product() {
   const [isBangla, setIsBangla] = useState(i18n.language === "bn");
 
   // Function to switch languages with toggle effect
-  const toggleLanguage = () => {
-    const newLang = isBangla ? "en" : "bn";
-    i18n.changeLanguage(newLang);
-    setIsBangla(!isBangla);
-    
-    // Add subtle feedback
-    const toggleBtn = document.querySelector('.language-toggle-btn');
-    if (toggleBtn) {
-      toggleBtn.classList.add('toggle-animate');
-      setTimeout(() => {
-        toggleBtn.classList.remove('toggle-animate');
-      }, 300);
-    }
-  };
-  
+
   // Review states
   const [reviewForm, setReviewForm] = useState({
     rating: 5,
